@@ -209,7 +209,11 @@ svg.spark.c1 .line { stroke: var(--accent2); } svg.spark.c1 .area { fill: var(--
 .ghead { display: flex; align-items: center; gap: 10px; }
 .ghead .id { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ghead .name { font-weight: 650; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.gfoot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.gfoot { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; margin-top: auto; }
+/* Guest cards keep their height between refreshes: fixed lines, and room for two rows of chips. */
+.gcard:not(.off) .gfoot { min-height: 48px; }
+.gcard .gline, .gcard .grates > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard .grates { display: flex; flex-direction: column; gap: 2px; }
 .glist { display: flex; flex-direction: column; }
 .grow { display: grid; grid-template-columns: 14px minmax(110px, 1.3fr) minmax(70px, 1fr) minmax(70px, 1fr) 58px; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .grow:last-child { border-bottom: 0; }

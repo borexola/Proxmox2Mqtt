@@ -312,6 +312,7 @@ class Collector:
         for key in list(self._node_cache):
             if key[0] not in snap.nodes:
                 del self._node_cache[key]
+        _stable_order(snap)
         return snap
 
     # ---- per node, every poll ------------------------------------------------------------------
@@ -741,13 +742,14 @@ class Collector:
 
     @staticmethod
     def _storage(r: dict) -> Storage:
+        # Proxmox lists the content types in a different order on every read: sorted, they stay put.
         return Storage(
             name=str(r.get("storage") or str(r.get("id", "")).rsplit("/", 1)[-1]),
             node=str(r.get("node") or ""),
             status=str(r.get("status") or "unknown"),
             plugin=r.get("plugintype"),
             shared=bool(_int(r.get("shared"))),
-            content=r.get("content"),
+            content=",".join(sorted({c for c in str(r.get("content") or "").split(",") if c})) or None,
             used=_int(r.get("disk")),
             total=_int(r.get("maxdisk")),
         )
@@ -766,3 +768,12 @@ class Collector:
             wearout=_int(wear) if str(wear).isdigit() else None,
             used=r.get("used"),
         )
+
+
+
+def _stable_order(snap: Snapshot) -> None:
+    """Proxmox returns /cluster/resources (and a storage's content list) in a different order on every read, so
+    cards on the page jumped around. Everything is sorted by key here, the same order on every read."""
+    snap.guests = dict(sorted(snap.guests.items(), key=lambda kv: (kv[1].vmid, kv[0])))  # 103 before 1000
+    for name in ("nodes", "storages", "disks", "thinpools", "zfs"):
+        setattr(snap, name, dict(sorted(getattr(snap, name).items())))

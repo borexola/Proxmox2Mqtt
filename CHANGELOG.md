@@ -3,6 +3,15 @@
 Releasing works by tagging `vX.Y.Z` (it must match `proxmox2mqtt/__init__.py`): the release workflow
 tests, builds `proxmox2mqtt.tar.gz` and publishes it with this version's section below as the notes.
 
+## Unreleased
+
+### Fixed
+
+- Storage cards (and their content chips) no longer swap places between refreshes: Proxmox returns its
+  resources in a different order on every read, so nodes, guests, storages, disks and pools are now sorted.
+- Guest cards keep their height between refreshes: the disk meter and the chart are always there (empty
+  until known), the network and disk rates have a line each, and the footer has room for two rows of chips.
+
 ## 0.5.0
 
 First public release, as Proxmox2Mqtt (formerly ServerMonitor). Free for personal and noncommercial

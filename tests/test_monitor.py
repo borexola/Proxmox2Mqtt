@@ -231,3 +231,19 @@ async def test_mqtt_without_discovery():
     sink.update(await Collector(cfg(), FakeApi()).read(now=0.0), True)
     await sink.sync(broker.publish)
     assert all(t.startswith("proxmox2mqtt/") for t in broker.retained)
+
+
+async def test_collector_order_is_stable():
+    """Proxmox shuffles /cluster/resources and each storage's content list between reads: the page's cards and
+    their chips must not move."""
+    first = await Collector(cfg(include_templates=True), FakeApi()).read(now=1.0)
+    api = FakeApi()
+    api.data["/cluster/resources"].reverse()
+    for r in api.data["/cluster/resources"]:
+        if r.get("content"):
+            r["content"] = ",".join(reversed(r["content"].split(",")))
+    second = await Collector(cfg(include_templates=True), api).read(now=1.0)
+    assert list(first.guests) == list(second.guests) == ["103", "105", "220", "9000"]
+    assert list(first.storages) == list(second.storages) == sorted(first.storages)
+    assert [s.content for s in first.storages.values()] == [s.content for s in second.storages.values()]
+    assert all(s.content == ",".join(sorted(s.content.split(","))) for s in second.storages.values() if s.content)
