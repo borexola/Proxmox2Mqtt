@@ -39,6 +39,13 @@ the service, which takes a few seconds; the page reloads by itself.
 Settings given as environment variables (`PROXMOX2MQTT_<NAME>`, for example `PROXMOX2MQTT_MQTT_HOST`)
 win over the file and are shown locked.
 
+## New-release check
+
+Twice a day the service asks the GitHub API for this project's latest release, so the page can show a
+banner when a newer one is out. It is one plain HTTPS request: GitHub sees the server's IP address, as with
+any request, and nothing about the install is sent. Nothing is ever installed by itself. Turn it off under
+**Settings → Other** or with `update_check = false` (`PROXMOX2MQTT_UPDATE_CHECK=false`).
+
 ## Settings file
 
 `/etc/proxmox2mqtt/config.toml`; every option with its default is in

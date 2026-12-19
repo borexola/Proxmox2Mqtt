@@ -76,7 +76,13 @@ Shortcut: steps 2 to 4 can be done by `deploy/create-ct.sh` (see the README). Th
    The setup code is also in the log: `pct exec 230 -- journalctl -u proxmox2mqtt | grep 'setup code'`.
 
 Logs: `pct exec 230 -- journalctl -u proxmox2mqtt -n 50 --no-pager`.
-Upgrade: push the new tarball, extract it as in step 3 and run the installer again as in step 4. It keeps
-the settings, and when the folder holds several versions it installs the newest.
 Settings: the web page's **Settings**, or `/etc/proxmox2mqtt/config.toml` in the container followed by
 `pct exec 230 -- systemctl restart proxmox2mqtt`. See [configuration.md](configuration.md).
+
+## Upgrade
+
+The dashboard shows a banner when a newer release is out (turn it off under **Settings → Other → Check for
+new releases**). To upgrade, download the new `proxmox2mqtt.tar.gz` from the
+project's [releases](../../../releases), push and extract it as in step 3 and run the
+installer again as in step 4. It keeps the settings, and when the folder holds several versions it installs
+the newest.

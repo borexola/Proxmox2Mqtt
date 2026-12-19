@@ -22,5 +22,8 @@ use (PolyForm Noncommercial 1.0.0).
 - The page uses the whole width of wide screens (it stopped at 1680 px).
 - VMs & containers lists running guests first, and stopped ones below in their own section.
 - SSDs and NVMe drives have their own temperature limit (`ssd_temp_warn`, 70 °C); 55 °C stays for hard drives.
+- **New-release banner**: the server asks GitHub twice a day for the latest release (one plain request,
+  nothing about the install is sent) and the page shows a banner with the release notes and how to update.
+  It can be hidden per release, or turned off with `update_check = false`.
 - Status is read every 10 s by default (was 30 s), the rate at which Proxmox refreshes it.
 - Behind a reverse proxy: `web_trusted_proxies` makes wrong-password limits count the real client.

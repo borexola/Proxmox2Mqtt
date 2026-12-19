@@ -91,6 +91,7 @@ class Config:
     web_trusted_proxies: str = ""
 
     log_level: str = "INFO"
+    update_check: bool = True  # ask GitHub twice a day whether a newer release exists (the page shows a banner)
 
     def check(self) -> None:
         problems = []

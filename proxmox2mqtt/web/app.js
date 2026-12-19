@@ -61,6 +61,8 @@ const ICONS = {
   check: "M20 6 9 17l-5-5",
   alert: "M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   crit: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M15 9l-6 6 M9 9l6 6",
+  gift: "M20 12v9H4v-9 M2 7h20v5H2z M12 21V7 M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z",
+  x: "M18 6 6 18 M6 6l12 12",
   info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 16v-4 M12 8h.01",
   server: "M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01",
   sun: "M12 3V1 M12 23v-2 M4.2 4.2 2.8 2.8 M21.2 21.2l-1.4-1.4 M1 12h2 M21 12h2 M4.2 19.8l-1.4 1.4 M21.2 2.8l-1.4 1.4 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
@@ -991,7 +993,18 @@ function renderShell(probs) {
   document.getElementById("live").className = `live ${!S.api_ok ? "down" : stale ? "stale" : ""}`;
   document.getElementById("updated").textContent = num(S.updated) ? `Updated ${ago(S.updated)} · every ${S.poll}s` : "Waiting for the first read";
   document.getElementById("version").textContent = `v${S.version} · read-only`;
-  document.getElementById("banner").replaceChildren(...(S.api_ok ? [] : [h("div", { class: "banner" }, icon("crit"), "The Proxmox API is not answering. The values below are from the last good read.")]));
+  const banners = [];
+  if (!S.api_ok && !S.not_configured) banners.push(h("div", { class: "banner" }, icon("crit"), "The Proxmox API is not answering. The values below are from the last good read."));
+  const up = S.update;
+  if (up && ui.dismissedUpdate !== up.version) {
+    banners.push(h("div", { class: "banner update" }, icon("gift"),
+      h("span", { class: "banner-text" }, h("b", {}, `Proxmox2Mqtt ${up.version} is available`), ` · you have ${S.version}`),
+      h("a", { class: "ghost", href: up.url, target: "_blank", rel: "noopener noreferrer" }, "What's new"),
+      h("a", { class: "ghost", href: up.howto, target: "_blank", rel: "noopener noreferrer" }, "How to update"),
+      h("button", { class: "ghost icon-only", type: "button", title: "Hide until the next release", "aria-label": "Hide",
+        onclick: () => { ui.dismissedUpdate = up.version; saveUi(); render(); } }, icon("x", "sm"))));
+  }
+  document.getElementById("banner").replaceChildren(...banners);
   const whoEl = document.getElementById("who");
   whoEl.replaceChildren(...(session.user ? [h("span", { class: "avatar" }, session.user.slice(0, 1).toUpperCase()), h("span", { class: "name", title: session.user }, session.user),
     session.logout ? h("a", { class: "ghost", href: "auth/logout", title: "Sign out" }, icon("logout", "sm")) : null] : []));

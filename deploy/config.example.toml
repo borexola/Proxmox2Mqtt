@@ -21,6 +21,7 @@ sensors = "auto"              # host temperatures, fans, iGPU from /sys: auto | 
 sensors_node = ""             # node the sensors belong to; empty = the only node
 include_templates = false
 log_level = "INFO"
+update_check = true           # ask GitHub twice a day for a newer release (banner on the page); nothing is sent
 
 [pve]
 url = "https://192.0.2.10:8006"        # the Proxmox host as seen from where this runs

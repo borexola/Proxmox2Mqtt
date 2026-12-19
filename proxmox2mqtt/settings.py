@@ -81,7 +81,10 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("web_oidc_allowed_users", "Allowed usernames", "Comma-separated; empty = whoever the provider lets in"),
         ("web_oidc_allowed_groups", "Allowed groups", "Comma-separated"),
     ]),
-    ("Other", [("log_level", "Log level", "DEBUG, INFO, WARNING or ERROR")]),
+    ("Other", [
+        ("log_level", "Log level", "DEBUG, INFO, WARNING or ERROR"),
+        ("update_check", "Check for new releases", "Asks GitHub twice a day and shows a banner here; nothing about this install is sent"),
+    ]),
 ]
 EDITABLE = {name for _, items in GROUPS for name, _, _ in items}
 SECTIONS = ("pve", "pbs", "mqtt", "web")  # written as [pve] url = ... and so on

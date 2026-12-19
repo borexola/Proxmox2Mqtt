@@ -41,6 +41,7 @@ from ..config import Config, ConfigError, config_path
 from ..events import Event
 from ..model import Snapshot, percent
 from ..settings import apply, describe, from_env, hash_password, save, verify_password
+from ..updates import UpdateChecker
 from .oidc import LOGIN_COOKIE, LOGIN_SECONDS, SESSION_COOKIE, LoginError, OidcLogin, Session, login_cookie_name
 
 log = logging.getLogger("proxmox2mqtt.web")
@@ -105,6 +106,8 @@ class WebSink:
         self._history_dirty = True
         self._files = {path: (STATIC / name).read_bytes() for path, (name, _) in FILES.items()}
         self.oidc = OidcLogin(cfg) if cfg.web_oidc_issuer else None
+        self.updates = UpdateChecker() if cfg.update_check else None
+        self._shown_update = None
         # First start: whoever opens the page sets the password, but only with this code from the log.
         self.setup_code = None
         self._resume_sessions()
@@ -194,6 +197,7 @@ class WebSink:
             "snapshot": data,
             "events": list(self.events),
             "not_configured": self.not_configured,
+            "update": asdict(self.updates.latest) if self.updates and self.updates.latest else None,
         }
 
     def history_bytes(self) -> bytes:
@@ -209,6 +213,9 @@ class WebSink:
         return self._history
 
     def state_bytes(self) -> bytes:
+        latest = self.updates.latest if self.updates else None
+        if latest is not self._shown_update:  # a release check finished: the banner changes
+            self._shown_update, self._dirty = latest, True
         if self._dirty:
             self._state = json.dumps(self.state(), separators=(",", ":"), default=str).encode()
             self._dirty = False
@@ -606,6 +613,8 @@ class WebSink:
                 log.warning("First start: open the dashboard, enter the setup code %s and choose the admin password", self.setup_code)
             if self.oidc and not (self.oidc.allowed_users or self.oidc.allowed_groups):
                 log.warning("Single sign-on lets in everyone the provider accepts: limit it there, or set web_oidc_allowed_users / _groups")
+            if self.updates:
+                await self.updates.run()  # runs for good (it only sleeps between checks)
             await asyncio.Event().wait()
         finally:
             await runner.cleanup()

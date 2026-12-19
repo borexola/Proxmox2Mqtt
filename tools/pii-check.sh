@@ -54,6 +54,10 @@ fi
 # Allowed on purpose, compared with the match itself (grep -o: "file:line:match"), never the whole line:
 # example domains, the two example LAN addresses in the installer prompt, GitHub noreply addresses.
 ALLOW=':(192\.168\.1\.1[01]|[^:]*example\.(com|org|net)|[^:]*users\.noreply\.github\.com)$|^tools/pii-check\.sh:'
+# This repository's own address (owner/name, from the git remote) may appear: it is public anyway. A
+# .pii-words entry for the owner's name should then match the whole "owner/name" (see .pii-words).
+SLUG="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')"
+[[ -n "$SLUG" ]] && ALLOW+="|:${SLUG//./\\.}\$"
 found=0
 for p in "${PATTERNS[@]}"; do
   out="$(grep -noIEi -- "$p" "${FILES[@]}" 2>/dev/null | grep -vE "$ALLOW" || true)"
