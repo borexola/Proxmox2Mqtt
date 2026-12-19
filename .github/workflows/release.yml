@@ -1,0 +1,40 @@
+name: release
+
+# A pushed tag vX.Y.Z is a release: test, build proxmox2mqtt.tar.gz, publish it with create-ct.sh.
+# The tag must match proxmox2mqtt/__init__.py, and CHANGELOG.md must have a "## X.Y.Z" section.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          code="$(sed -nE 's/^__version__ = "(.*)"$/\1/p' proxmox2mqtt/__init__.py)"
+          [ "$code" = "$version" ] || { echo "::error::proxmox2mqtt/__init__.py says $code, the tag says $version"; exit 1; }
+          grep -q "^## $version\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $version' section"; exit 1; }
+          awk -v v="## $version" '$0 == v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Test and check
+        run: |
+          python -m pip install -q -e '.[test]' ruff uv
+          ruff check .
+          pytest -q
+          bash tools/pii-check.sh
+      - name: Build
+        run: bash tools/package.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md \
+            dist/proxmox2mqtt.tar.gz deploy/create-ct.sh

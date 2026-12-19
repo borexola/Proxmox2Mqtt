@@ -1,0 +1,69 @@
+# Proxmox2Mqtt settings. Every key also works as an environment variable PROXMOX2MQTT_<SECTION>_<KEY>,
+# e.g. PROXMOX2MQTT_PVE_URL or PROXMOX2MQTT_MQTT_HOST. Keep this file readable only by root and the
+# proxmox2mqtt user: it holds the token secret and the MQTT password.
+
+poll = 10                     # seconds between status reads (Proxmox refreshes its status about every 10 s)
+slow_poll = 300               # seconds between guest config, snapshot and guest agent (VM file system) reads
+backup_poll = 900             # seconds between backup list reads
+disk_poll = 600               # seconds between disk reads (list, SMART, temperatures), updates and certificates.
+                              # See README about sleeping HDDs.
+smart_details = true          # read each disk's SMART report: temperature, sectors, wear
+storage_warn_percent = 90     # notify when a storage, thin pool, datastore, root disk or guest file system gets this full
+disk_temp_warn = 55           # °C, hard drives
+ssd_temp_warn = 70            # °C, SSDs and NVMe drives (they run warmer; most slow down at 70-80 °C)
+cpu_temp_warn = 90            # °C, CPU package
+disk_wear_warn = 90           # an SSD has used this % of its rated life
+fan_stop_warn = true          # a fan that was turning stops. false for fans that stop on purpose when it is cool
+backup_max_age_hours = 36     # a guest in a backup job whose newest backup is older
+cert_warn_days = 14           # the node certificate expires within (said again 3 days before, and when expired)
+pressure_warn = 50            # a guest waits on CPU, IO or memory this % of the time; a node on IO or memory
+sensors = "auto"              # host temperatures, fans, iGPU from /sys: auto | on | off
+sensors_node = ""             # node the sensors belong to; empty = the only node
+include_templates = false
+log_level = "INFO"
+
+[pve]
+url = "https://192.0.2.10:8006"        # the Proxmox host as seen from where this runs
+token_id = "monitor@pve!proxmox2mqtt"
+token_secret = ""
+verify_tls = true
+ca_file = "/etc/proxmox2mqtt/pve-root-ca.pem"   # Proxmox's own CA (copied from /etc/pve/pve-root-ca.pem)
+fingerprint = ""                       # or pin the certificate instead (SHA-256, from `pvenode cert info`)
+timeout = 15
+
+[pbs]                         # optional: Proxmox Backup Server, token with Audit roles only (Audit; RemoteAudit, TapeAudit if used)
+url = ""                      # e.g. https://192.0.2.11:8007. Empty = PBS off
+token_id = "monitor@pbs!proxmox2mqtt"
+token_secret = ""
+verify_tls = true
+ca_file = ""
+fingerprint = ""              # SHA-256, from `proxmox-backup-manager cert info`
+name = "pbs"
+
+[mqtt]
+host = ""                     # Home Assistant's Mosquitto, e.g. 192.0.2.20. Empty = MQTT off
+port = 1883
+username = ""
+password = ""
+tls = false
+prefix = "proxmox2mqtt"
+discovery = "homeassistant"   # Home Assistant's discovery prefix; empty = no Home Assistant discovery
+
+[web]                         # the built-in web page: dashboard and Settings
+port = 8090                   # 0 = no web page
+host = "0.0.0.0"              # "127.0.0.1" = only from this machine
+username = "admin"
+password_hash = ""            # set by the page: on first start it asks for the setup code (in the log) and a password
+password = ""                 # or a plain password here (the page replaces it with a hash when it is changed there)
+                              # Plain HTTP: put a reverse proxy with HTTPS in front if it leaves your LAN
+trusted_proxies = ""          # that proxy's IP address(es), comma-separated: wrong-password limits then count the real client
+# Single sign-on (OpenID Connect: authentik, Keycloak, ...). On when oidc_issuer is set; the password above
+# then still works for scripts (HTTP basic auth) and as a fallback when the provider is down.
+public_url = ""               # the address people open, e.g. https://proxmox2mqtt.example.com or http://192.0.2.10:8090
+                              # redirect URI to register at the provider: <public_url>/auth/callback
+oidc_issuer = ""              # authentik: https://auth.example.com/application/o/<slug>/
+oidc_client_id = ""
+oidc_client_secret = ""       # empty for a public client (PKCE only)
+oidc_allowed_users = ""       # comma-separated usernames (not e-mails: those are not unique); empty = whoever the provider lets in
+oidc_allowed_groups = ""      # comma-separated group names
+session_hours = 12

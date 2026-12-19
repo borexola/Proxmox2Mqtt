@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Refuses a commit that would publish personal data or secrets (tools/pii-check.sh, with your local
+# .pii-words). Turn the hooks on once per clone: git config core.hooksPath tools/git-hooks
+PII_STAGED=1 "$(git rev-parse --show-toplevel)/tools/pii-check.sh" >/dev/null || {
+  PII_STAGED=1 "$(git rev-parse --show-toplevel)/tools/pii-check.sh" | grep -v '^  \|images to look at'
+  echo "Commit refused: fix the matches above (or add an allowed example to tools/pii-check.sh)." >&2
+  exit 1
+}

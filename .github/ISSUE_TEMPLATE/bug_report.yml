@@ -1,0 +1,45 @@
+name: Bug report
+description: Something is not working as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you paste logs or screenshots, remove token secrets, passwords, host names and public addresses.
+  - type: input
+    id: version
+    attributes:
+      label: Proxmox2Mqtt version
+      description: Bottom of the web page's sidebar, or `proxmox2mqtt --version`.
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: proxmox
+    attributes:
+      label: Proxmox VE (and PBS) version
+      placeholder: "PVE 9.1, PBS 4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it run?
+      options:
+        - LXC container on the Proxmox host
+        - VM
+        - Another machine
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "`journalctl -u proxmox2mqtt -n 100 --no-pager`, with secrets and addresses removed."
+      render: text

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+config.toml
+.env
+.sessions.json
+# Local-only docs for agents and the owner: never tracked, never pushed
+/CLAUDE.local.md
+/RUNBOOK.local.md
+/runbooks.local/
+/AGENTS.md
+.pii-words

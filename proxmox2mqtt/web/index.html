@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Proxmox2Mqtt</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="logo" id="logo"></span>
+      <div><div class="brand-name">Proxmox2Mqtt</div><div class="brand-sub" id="brand-sub">Proxmox</div></div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div id="who" class="who"></div>
+      <div class="side-row">
+        <button id="theme" class="ghost" type="button" title="Theme"></button>
+        <span class="muted small" id="version"></span>
+      </div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <h1 id="title">Overview</h1>
+      <div class="top-right">
+        <span id="status" class="status-chip"></span>
+        <span id="live" class="live"><span class="pulse"></span><span id="updated">connecting…</span></span>
+      </div>
+    </header>
+    <div id="banner"></div>
+    <main id="content"><div class="empty big">Loading…</div></main>
+  </div>
+</div>
+<div id="auth" class="auth" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

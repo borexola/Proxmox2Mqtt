@@ -1,0 +1,24 @@
+[Unit]
+Description=Proxmox2Mqtt: read-only Proxmox VE monitor (MQTT, Home Assistant)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=proxmox2mqtt
+Group=proxmox2mqtt
+Environment=PROXMOX2MQTT_CONFIG=/etc/proxmox2mqtt/config.toml
+ExecStart=/opt/proxmox2mqtt/venv/bin/proxmox2mqtt run
+Restart=always
+RestartSec=15
+# Read-only towards Proxmox by design. The only place it writes is its own settings folder
+# (the web page's Settings and the first-start password).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/proxmox2mqtt
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

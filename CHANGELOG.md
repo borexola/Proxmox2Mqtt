@@ -1,0 +1,26 @@
+# Changelog
+
+Releasing works by tagging `vX.Y.Z` (it must match `proxmox2mqtt/__init__.py`): the release workflow
+tests, builds `proxmox2mqtt.tar.gz` and publishes it with this version's section below as the notes.
+
+## 0.5.0
+
+First public release, as Proxmox2Mqtt (formerly ServerMonitor). Free for personal and noncommercial
+use (PolyForm Noncommercial 1.0.0).
+
+### Added
+
+- **Web page** with overview, VMs and containers, storage and disks, backups and PBS, hardware sensors and
+  notifications; 1 h / 6 h / 24 h charts, dark and light themes, works on phones.
+- **Settings on the page**: every setting with an explanation; secrets are never sent to the browser.
+  Saving restarts the service. Settings from environment variables are shown locked.
+- **First-start password**: the page asks for the setup code from the log and a new admin password,
+  stored as a salted scrypt hash. Wrong passwords are limited per address.
+- **Single sign-on** with OpenID Connect (authentik, Keycloak, ...), next to the password.
+- **`create-ct.sh`**: one command on the Proxmox host creates the read-only token, the container and the install.
+- The service starts even before it is configured, so the settings can be filled in on the page.
+- The page uses the whole width of wide screens (it stopped at 1680 px).
+- VMs & containers lists running guests first, and stopped ones below in their own section.
+- SSDs and NVMe drives have their own temperature limit (`ssd_temp_warn`, 70 °C); 55 °C stays for hard drives.
+- Status is read every 10 s by default (was 30 s), the rate at which Proxmox refreshes it.
+- Behind a reverse proxy: `web_trusted_proxies` makes wrong-password limits count the real client.

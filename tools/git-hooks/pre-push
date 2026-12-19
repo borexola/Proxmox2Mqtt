@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Last check before anything leaves this machine: personal data and secrets, then lint and tests.
+set -e
+top="$(git rev-parse --show-toplevel)"
+"$top/tools/pii-check.sh" >/dev/null || { "$top/tools/pii-check.sh"; echo "Push refused: personal data or secrets." >&2; exit 1; }
+if [[ -x "$top/.venv/bin/pytest" ]]; then
+  "$top/.venv/bin/ruff" check "$top" >/dev/null || { echo "Push refused: ruff." >&2; exit 1; }
+  (cd "$top" && .venv/bin/pytest -q -p no:warnings >/dev/null) || { echo "Push refused: tests fail." >&2; exit 1; }
+fi
