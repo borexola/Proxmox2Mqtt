@@ -39,6 +39,15 @@ the service, which takes a few seconds; the page reloads by itself.
 Settings given as environment variables (`PROXMOX2MQTT_<NAME>`, for example `PROXMOX2MQTT_MQTT_HOST`)
 win over the file and are shown locked.
 
+## How often values change
+
+- `poll` (10 s, at least 5): the full read. Everything, including what goes to MQTT. Proxmox itself refreshes
+  guest values about every 10 s, so a lower value mostly repeats them.
+- `live_poll` (2 s, 0 = off): quick reads in between, for the web page only: each node's CPU, memory and load,
+  and the host sensors and disk activity. The host's network is counted live only when the service runs on
+  the Proxmox host itself; in a container it stays Proxmox's 1-minute average.
+- `slow_poll`, `backup_poll`, `disk_poll`: guest details, backups, SMART; slow on purpose.
+
 ## New-release check
 
 Twice a day the service asks the GitHub API for this project's latest release, so the page can show a

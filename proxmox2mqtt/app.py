@@ -143,6 +143,10 @@ class Monitor:
             merge_pbs_backups(snap)
         return snap
 
+    async def live(self, snap: Snapshot) -> Snapshot:
+        """The quick read between full ones (Proxmox VE node status and this host's /sys; PBS is not read)."""
+        return await self.collector.read_live(snap)
+
 
 async def run_unconfigured(cfg: Config, problem: str) -> None:
     """The settings are incomplete (first start): serve only the web page, where they can be filled in."""
@@ -165,6 +169,28 @@ async def run_unconfigured(cfg: Config, problem: str) -> None:
         raise task.exception()
 
 
+async def _live_reads(cfg: Config, monitor: Monitor, snap: Snapshot, sinks: list, stop: asyncio.Event, until: float) -> None:
+    """Quick reads every live_poll seconds until the next full read is due. Web page only; a failure just
+    leaves the page on the last values until the next full read."""
+    while not stop.is_set():
+        due = time.monotonic() + cfg.live_poll
+        if due + cfg.live_poll / 2 > until:  # the full read comes first
+            return
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), cfg.live_poll)
+        if stop.is_set():
+            return
+        try:
+            live = await asyncio.wait_for(monitor.live(snap), max(cfg.live_poll * 2, 5.0))
+        except UnsafeTokenError:
+            raise
+        except Exception as exc:  # noqa: BLE001 (the full read reports real problems)
+            log.debug("Live read failed: %s", exc)
+            return
+        for s in sinks:
+            s.live(live)
+
+
 async def run(cfg: Config, sinks: list | None = None) -> None:
     sinks = build_sinks(cfg) if sinks is None else sinks
     if not sinks:
@@ -184,9 +210,11 @@ async def run(cfg: Config, sinks: list | None = None) -> None:
         tasks = [asyncio.create_task(s.run(), name=f"sink-{s.name}") for s in sinks]
         stopping = asyncio.create_task(stop.wait(), name="stop")
         reading: asyncio.Task | None = None
+        live_sinks = [s for s in sinks if hasattr(s, "live")] if cfg.live_poll and cfg.live_poll < cfg.poll else []
         try:
             while not stop.is_set():
                 started = time.monotonic()
+                good: Snapshot | None = None
                 # A stop request does not wait for a slow read (a hanging server can take minutes).
                 reading = asyncio.create_task(monitor.read(), name="read")
                 await asyncio.wait({reading, stopping}, return_when=asyncio.FIRST_COMPLETED)
@@ -216,6 +244,7 @@ async def run(cfg: Config, sinks: list | None = None) -> None:
                         events = []
                     for s in sinks:
                         s.update(snap, True)
+                    good = snap
                 if events:
                     _log_events(events)
                     for s in sinks:
@@ -223,6 +252,8 @@ async def run(cfg: Config, sinks: list | None = None) -> None:
                 for t in tasks:
                     if t.done() and not t.cancelled() and t.exception():
                         raise t.exception()
+                if good is not None and live_sinks:
+                    await _live_reads(cfg, monitor, good, live_sinks, stop, started + cfg.poll)
                 wait = max(1.0, cfg.poll - (time.monotonic() - started))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), wait)

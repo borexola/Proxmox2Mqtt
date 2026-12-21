@@ -98,6 +98,7 @@ class HostSensors:
         self._energy: dict[str, tuple[float, float]] = {}  # key -> (time, counter)
         self._seen_fans: set[str] = set()
         self._block: dict[str, tuple[float, float, float, float]] = {}
+        self._net: dict[str, tuple[float, float, float]] = {}  # cards -> (time, received, sent)
         self._pci: dict[str, float] = {}  # PCI address -> uncorrected errors, to name the device in the log
 
     def available(self) -> bool:
@@ -334,6 +335,30 @@ class HostSensors:
                 out.append(Reading(f"raid_{_slug(md.name)}_degraded", f"RAID {md.name} missing disks", GAUGE, degraded))
 
     # ---- disk I/O -------------------------------------------------------------------------
+
+    def has_net(self, name: str) -> bool:
+        return (self.root / "class/net" / name).exists()
+
+    def read_net(self, names: list[str], now: float | None = None) -> tuple[float, float] | None:
+        """Received and sent bytes per second over these network cards, or None when they are not all visible
+        here (inside a container /sys/class/net holds the container's own network) or on the first read."""
+        now = time.monotonic() if now is None else now
+        if not names:
+            return None
+        rx = tx = 0.0
+        for name in names:
+            stats = self.root / "class/net" / name / "statistics"
+            r, t = _num(stats / "rx_bytes"), _num(stats / "tx_bytes")
+            if r is None or t is None:
+                return None
+            rx, tx = rx + r, tx + t
+        key = "net:" + ",".join(sorted(names))
+        before = self._net.get(key)
+        self._net[key] = (now, rx, tx)
+        if not before or now <= before[0] or rx < before[1] or tx < before[2]:
+            return None
+        dt = now - before[0]
+        return round((rx - before[1]) / dt, 1), round((tx - before[2]) / dt, 1)
 
     def read_block(self, now: float | None = None) -> dict[str, BlockStats]:
         """Per whole disk (sda, nvme0n1 ...): read and write bytes per second and busy %."""

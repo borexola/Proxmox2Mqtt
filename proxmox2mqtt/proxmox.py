@@ -7,6 +7,7 @@ servers refuse any change, and the client can only send GET requests: there is n
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import socket
@@ -254,11 +255,6 @@ class Collector:
         await self._read_tasks(snap, now)
         await self._read_guest_status(snap)
 
-        if self.sensors is not None:
-            node = self._sensor_node(snap)
-            if node is not None:
-                node.sensors = self.sensors.read()
-
         if now - self._slow_at >= self.cfg.slow_poll or not self._slow_at:
             await self._read_guest_slow(snap)
             await self._read_zfs_details(snap)
@@ -290,14 +286,7 @@ class Collector:
             self._disks_at = now
             snap.disks_read = True
         snap.disks = {k: Disk(**vars(d)) for k, d in self._disks.items()}
-        if self.sensors is not None:
-            node = self._sensor_node(snap)
-            if node is not None:
-                block = self.sensors.read_block()
-                for d in snap.disks.values():
-                    st = block.get(d.devpath.rsplit("/", 1)[-1]) if d.node == node.name else None
-                    if st:
-                        d.read_rate, d.write_rate, d.busy = st.read_rate, st.write_rate, st.busy
+        self._read_host(snap)
         for n in snap.nodes.values():
             n.updates = self._updates.get(n.name)
             n.cert_expires = self._certs.get(n.name)
@@ -314,6 +303,43 @@ class Collector:
                 del self._node_cache[key]
         _stable_order(snap)
         return snap
+
+    async def read_live(self, snap: Snapshot, now: float | None = None) -> Snapshot:
+        """A quick read between two full ones, for the web page: each node's CPU, memory and load (one request per
+        node, which Proxmox works out fresh) and this host's sensors, disk activity and network. The full read
+        is copied, never changed: MQTT and notifications only ever see full reads."""
+        live = copy.deepcopy(snap)
+        live.time = time.time() if now is None else now
+        for n in live.nodes.values():
+            if n.status == "online":
+                status = await self._try(f"/nodes/{quote(n.name)}/status", "Node status")
+                if isinstance(status, dict):
+                    self._node_details(n, status)
+        self._read_host(live)
+        return live
+
+    def _read_host(self, snap: Snapshot) -> None:
+        """This host's own readings from /sys, when it is (or runs on) one of the nodes."""
+        if self.sensors is None:
+            return
+        node = self._sensor_node(snap)
+        if node is None:
+            return
+        node.sensors = self.sensors.read()
+        block = self.sensors.read_block()
+        for d in snap.disks.values():
+            st = block.get(d.devpath.rsplit("/", 1)[-1]) if d.node == node.name else None
+            if st:
+                d.read_rate, d.write_rate, d.busy = st.read_rate, st.write_rate, st.busy
+        # The node's network cards, counted as they happen. Only on the host itself: a container sees its own
+        # network, not the host's, and then the 1-minute figure from Proxmox stays.
+        # Physical cards only ("eth"): a bond's or bridge's traffic is already counted on them.
+        # A bridge such as vmbr0 is visible only on the host itself, never in a container: that tells them apart.
+        bridges = [i.name for i in node.interfaces.values() if i.kind in ("bridge", "OVSBridge")]
+        on_host = any(self.sensors.has_net(b) for b in bridges)
+        rates = self.sensors.read_net([i.name for i in node.interfaces.values() if i.kind == "eth"]) if on_host else None
+        if rates is not None:
+            node.net_in_rate, node.net_out_rate = rates
 
     # ---- per node, every poll ------------------------------------------------------------------
 

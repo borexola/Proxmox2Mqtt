@@ -5,6 +5,16 @@ tests, builds `proxmox2mqtt.tar.gz` and publishes it with this version's section
 
 ## Unreleased
 
+### Added
+
+- **Live host values** on the web page: every 2 s (`live_poll`) between the full reads, the node's CPU, memory and
+  load, the host sensors, disk activity and, when the service runs on the Proxmox host itself, its network.
+  MQTT keeps the normal rate, so Home Assistant's database does not grow faster. Guest values stay at about
+  10 s, the rate at which Proxmox refreshes them.
+- **Guest details**: click a VM or container card for a panel with CPU and memory charts, resources,
+  filesystems, backups, snapshots and configuration (`#guests/<id>` links straight to it; Esc closes it).
+- The small chart on each guest card shows the time, CPU and memory under the pointer.
+
 ### Fixed
 
 - Storage cards (and their content chips) no longer swap places between refreshes: Proxmox returns its

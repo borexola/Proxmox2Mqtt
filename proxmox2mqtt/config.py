@@ -42,6 +42,7 @@ class Config:
     pbs_name: str = "pbs"  # how it is called in Home Assistant
 
     poll: float = 10.0  # seconds between status reads (Proxmox refreshes its status about every 10 s)
+    live_poll: float = 2.0  # seconds between quick host reads for the web page only (CPU, memory, sensors); 0 = off
     slow_poll: float = 300.0  # seconds between guest config, snapshot and guest agent reads
     backup_poll: float = 900.0  # seconds between backup list reads
     disk_poll: float = 600.0  # seconds between physical disk (SMART), update and certificate reads
@@ -118,6 +119,8 @@ class Config:
             problems.append(f"pve_ca_file {self.pve_ca_file} does not exist")
         if self.poll < 5:
             problems.append("poll must be at least 5 seconds")
+        if self.live_poll and not 1 <= self.live_poll:
+            problems.append("live_poll must be 0 (off) or at least 1 second")
         if self.pve_timeout <= 0:
             problems.append("pve_timeout must be more than 0 seconds")
         if not 0 < self.mqtt_port < 65536:

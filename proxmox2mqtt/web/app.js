@@ -13,6 +13,7 @@ const ui = loadUi();
 const sorts = {};
 const filters = { text: "", show: "all", eventSev: "all" };
 let hover = null; // {id, frac}: the chart the pointer is over, kept across re-renders
+let detail = null; // the vmid whose details are open (#guests/<vmid>)
 let lastHistory = 0;
 
 function loadUi() {
@@ -153,7 +154,7 @@ const cardHead = (title, right, iconName) => h("div", { class: "card-head" }, h(
 const L = () => S.limits;
 // SSDs and NVMe drives run warmer than hard drives: each has its own limit.
 const diskHot = (d) => (["ssd", "nvme"].includes((d.kind || "").toLowerCase()) ? S.limits.ssd_temp_warn ?? 70 : S.limits.disk_temp_warn);
-const go = (p) => () => { page = p; history.replaceState(null, "", "#" + p); window.scrollTo(0, 0); render(); };
+const go = (p) => () => { page = p; detail = null; history.replaceState(null, "", "#" + p); window.scrollTo(0, 0); render(); };
 const CPU_KEYS = ["cpu_package", "cpu_tctl"];
 const cpuTemp = (n) => (n.sensors || []).find((r) => CPU_KEYS.includes(r.key)) || (n.sensors || []).find((r) => r.kind === "temperature" && r.key.startsWith("cpu"));
 const BAD_QMP = ["io-error", "internal-error", "guest-panicked"];
@@ -327,17 +328,40 @@ function timeChart(id, title, series, { range, max, format, step = 60 }) {
   return h("div", { class: "chart" }, h("div", { class: "chart-head" }, h("span", { class: "title" }, title), legend), plot);
 }
 
-function spark(values, cls = "") {
+// A small chart. With an id and a describe(point) function it shows a tooltip under the pointer.
+function spark(values, cls = "", id = null, describe = null) {
   const el = s("svg", { class: `spark ${cls}`, viewBox: "0 0 300 40", preserveAspectRatio: "none" });
   const pts = values.filter((p) => num(p[1]));
   if (pts.length < 2) return el;
+  if (describe) {
+    const t0 = pts[0][0], span = Math.max(pts[pts.length - 1][0] - t0, 1);
+    const vline = h("div", { class: "vline", hidden: true }), tip = h("div", { class: "tip", hidden: true });
+    const show = (frac) => {
+      const t = t0 + frac * span;
+      const p = pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
+      const x = (p[0] - t0) / span;
+      vline.hidden = tip.hidden = false;
+      vline.style.left = `${x * 100}%`;
+      tip.replaceChildren(h("div", { class: "t" }, when(p[0])), ...describe(p));
+      if (x > 0.55) { tip.style.left = ""; tip.style.right = `${(1 - x) * 100 + 2}%`; } else { tip.style.right = ""; tip.style.left = `${x * 100 + 2}%`; }
+    };
+    const wrap = h("div", { class: "sparkwrap",
+      onmousemove: (e) => { const r = wrap.getBoundingClientRect(); hover = { id, frac: clamp((e.clientX - r.left) / r.width) }; show(hover.frac); },
+      onmouseleave: () => { hover = null; vline.hidden = tip.hidden = true; } }, el, vline, tip);
+    if (hover && hover.id === id) show(hover.frac);
+    spark.draw(el, pts);
+    return wrap;
+  }
+  spark.draw(el, pts);
+  return el;
+}
+spark.draw = (el, pts) => {
   const t0 = pts[0][0], span = Math.max(pts[pts.length - 1][0] - t0, 1);
   const top = Math.max(niceMax(Math.max(...pts.map((p) => p[1])) * 1.2), 5);
   const xy = pts.map(([t, v]) => `${((300 * (t - t0)) / span).toFixed(1)},${(38 - (36 * clamp(v / top))).toFixed(1)}`);
   const line = "M" + xy.join("L");
   el.append(s("path", { class: "area", d: `${line}L300,40L0,40Z` }), s("path", { class: "line", d: line }));
-  return el;
-}
+};
 
 // ---- sortable tables ---------------------------------------------------------------------------------
 
@@ -547,7 +571,9 @@ function guestCard(g) {
   const disk = guestDisk(g);
   const hist = (H.guests[String(g.vmid)] || []).filter((p) => p[0] >= S.now - Math.min(ui.range, 21600));
   const st = guestState(g);
-  return card(`gcard ${st} ${on ? "" : "off"}`,
+  return h("div", { class: `card gcard clickable ${st} ${on ? "" : "off"}`, tabindex: "0", role: "button", title: "Show details",
+    onclick: (e) => { if (!e.target.closest("a")) openDetail(g.vmid); },
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(g.vmid); } } },
     h("div", { class: "ghead" }, dot(st), h("span", { class: "id" }, String(g.vmid)), h("span", { class: "name", title: g.name || "" }, g.name || "–"),
       tag(g.kind === "qemu" ? "accent" : "info", g.kind === "qemu" ? "VM" : "CT")),
     h("div", { class: "muted small gline", title: (g.tags || []).join(", ") }, g.lock ? `${g.status} · locked (${g.lock})` : BAD_QMP.includes(g.qmp_status) ? h("span", { class: "crit-text" }, g.qmp_status) : on ? `running · up ${duration(g.uptime)}` : g.status,
@@ -557,7 +583,10 @@ function guestCard(g) {
       meter("Memory", mem, 85, 95, `${bytes(g.mem_used, 0)} / ${bytes(g.mem_total, 0)}`),
       // Always there (a "–" until the size is known), so the card keeps its height between refreshes.
       meter(g.fs_fullest ? g.fs_fullest.mountpoint : "Disk", num(disk) ? disk : null, lim.storage_warn_percent, 98, num(disk) ? pct(disk) : "–")) : null,
-    on ? spark(hist.map((p) => [p[0], p[1]])) : null, // an empty chart of the same height until there is history
+    // An empty chart of the same height until there is history.
+    on ? spark(hist.map((p) => [p[0], p[1], p[2]]), "", `spark-${g.vmid}`, (p) => [
+      h("div", {}, h("i", { class: "c0" }), "CPU ", h("b", {}, pct(p[1], 1))),
+      h("div", {}, h("i", { class: "c3" }), "Memory ", h("b", {}, pct(p[2], 1)))]) : null,
     on ? h("div", { class: "muted small tnum grates" },
       h("span", {}, `net ↓ ${rate(g.net_in_rate)} ↑ ${rate(g.net_out_rate)}`),
       h("span", {}, `disk r ${rate(g.disk_read_rate)} w ${rate(g.disk_write_rate)}`)) : null,
@@ -568,6 +597,67 @@ function guestCard(g) {
       (g.passthrough || []).length ? tag("info", icon("link", "sm"), g.passthrough.join(", ")) : null,
       g.agent_enabled ? tag(g.agent_ok === false ? "warn" : "", icon("agent", "sm"), g.agent_ok === false ? "agent silent" : "agent") : null,
       num(g.pressure_io) && Math.max(g.pressure_cpu || 0, g.pressure_io, g.pressure_mem || 0) >= lim.pressure_warn ? tag("warn", `pressure ${pct(Math.max(g.pressure_cpu || 0, g.pressure_io, g.pressure_mem || 0))}`) : null));
+}
+
+// ---- one guest's details (a panel over the page; #guests/<vmid>) ----------------------------------------------
+
+function openDetail(vmid) { hover = null; location.hash = `guests/${vmid}`; }
+function closeDetail() { hover = null; location.hash = "guests"; }
+
+function guestDetail(g) {
+  const lim = L();
+  const on = g.status === "running";
+  const st = guestState(g);
+  const range = Math.min(ui.range, 21600); // guests keep 6 h
+  const hist = H.guests[String(g.vmid)] || [];
+  const col = (i) => hist.map((p) => [p[0], p[i]]);
+  const pctFmt = (v, axis) => (axis ? `${Number(v.toFixed(1))}%` : pct(v, 1));
+  const maxP = Math.max(g.pressure_cpu || 0, g.pressure_io || 0, g.pressure_mem || 0);
+  const backup = num(g.last_backup)
+    ? [when(g.last_backup), ` (${ago(g.last_backup)})`, g.last_backup_verified === "ok" ? " · verified" : g.last_backup_verified === "failed" ? h("span", { class: "crit-text" }, " · verify failed") : " · not verified"]
+    : g.backed_up === false ? h("span", { class: "warn-text" }, "none, and no backup job covers it") : "none found";
+  const section = (title, ...kids) => h("div", { class: "dsec" }, h("h4", {}, title), ...kids);
+  const body = [
+    h("div", { class: "muted small" }, [
+      g.lock ? `${g.status} · locked (${g.lock})` : BAD_QMP.includes(g.qmp_status) ? h("span", { class: "crit-text" }, g.qmp_status) : on ? `running · up ${duration(g.uptime)}` : g.status,
+      ` · node ${g.node}`, g.ha_state ? ` · HA ${g.ha_state}` : ""]),
+    (g.tags || []).length ? h("div", { class: "chips" }, g.tags.map((t) => tag("", t))) : null,
+    on ? h("div", { class: "charts one" },
+      h("div", { class: "card-head" }, h("span", {}), seg([[3600, "1 h"], [21600, "6 h"]], range, (v) => { ui.range = v; saveUi(); render(); })),
+      timeChart(`gcpu-${g.vmid}`, "CPU", [{ name: "CPU", values: col(1), cls: "c0", live: g.cpu }], { range, max: null, format: pctFmt, step: H.step }),
+      timeChart(`gmem-${g.vmid}`, "Memory", [{ name: "Used", values: col(2), cls: "c3", live: ratio(g.mem_used, g.mem_total) }], { range, max: 100, format: pctFmt, step: H.step }))
+      : null,
+    section("Resources", kv([
+      ["CPU", on ? `${pct(g.cpu, 1)} of ${g.cpus || "?"} core${g.cpus === 1 ? "" : "s"}` : `${g.cpus || "?"} core${g.cpus === 1 ? "" : "s"}`],
+      ["Memory", on ? `${bytes(g.mem_used)} of ${bytes(g.mem_total)} (${pct(ratio(g.mem_used, g.mem_total))})` : bytes(g.mem_total)],
+      on && num(g.mem_host) ? ["Host memory used", bytes(g.mem_host)] : null,
+      num(g.swap_total) && g.swap_total ? ["Swap", `${bytes(g.swap_used)} of ${bytes(g.swap_total)}`] : null,
+      num(g.disk_total) && g.disk_total && g.kind === "lxc" ? ["Root disk", `${bytes(g.disk_used)} of ${bytes(g.disk_total)} (${pct(ratio(g.disk_used, g.disk_total))})`] : null,
+      on ? ["Network", `↓ ${rate(g.net_in_rate)}  ↑ ${rate(g.net_out_rate)}`] : null,
+      on ? ["Disk activity", `read ${rate(g.disk_read_rate)}  write ${rate(g.disk_write_rate)}`] : null,
+      on && num(g.pressure_io) ? ["Pressure (stalled)", h("span", { class: maxP >= lim.pressure_warn ? "warn-text" : "" }, `CPU ${pct(g.pressure_cpu, 1)} · IO ${pct(g.pressure_io, 1)} · memory ${pct(g.pressure_mem, 1)}`)] : null,
+    ])),
+    (g.filesystems || []).length ? section("Filesystems (guest agent)", h("div", { class: "meters" },
+      g.filesystems.filter((f) => f.total).map((f) => meter(f.mountpoint, ratio(f.used, f.total), lim.storage_warn_percent, 98, `${bytes(f.used, 0)} / ${bytes(f.total, 0)}`)))) : null,
+    section("Protection", kv([
+      ["Last backup", backup],
+      ["Backup job", g.backed_up === true ? "covered" : g.backed_up === false ? h("span", { class: "warn-text" }, "not covered") : "–"],
+      ["Snapshots", num(g.snapshots) ? `${g.snapshots}${g.oldest_snapshot ? `, oldest ${ago(g.oldest_snapshot)}` : ""}` : "–"],
+    ])),
+    section("Configuration", kv([
+      ["Type", g.kind === "qemu" ? "Virtual machine" : "Container"],
+      ["Start at boot", g.onboot ? "yes" : g.onboot === false ? "no" : "–"],
+      g.kind === "qemu" ? ["Guest agent", g.agent_enabled ? (g.agent_ok === false ? h("span", { class: "warn-text" }, "enabled, not answering") : g.agent_ok ? "answering" : "enabled") : "off"] : null,
+      (g.passthrough || []).length ? ["Passthrough", g.passthrough.join(", ")] : null,
+      g.qmp_status && g.qmp_status !== g.status ? ["QEMU state", g.qmp_status] : null,
+    ])),
+  ];
+  return h("div", { class: "drawer-back", onclick: (e) => { if (e.target === e.currentTarget) closeDetail(); } },
+    h("aside", { class: "drawer", role: "dialog", "aria-label": `${g.vmid} ${g.name || ""}` },
+      h("div", { class: "drawer-head" }, dot(st), h("span", { class: "id" }, String(g.vmid)), h("b", { class: "name" }, g.name || "–"),
+        tag(g.kind === "qemu" ? "accent" : "info", g.kind === "qemu" ? "VM" : "CT"), h("span", { class: "spacer" }),
+        h("button", { class: "ghost icon-only", type: "button", title: "Close (Esc)", "aria-label": "Close", onclick: closeDetail }, icon("x", "sm"))),
+      h("div", { class: "drawer-body" }, ...body)));
 }
 
 function guestTable(rows) {
@@ -608,7 +698,10 @@ function guests(snap) {
       ["vm", `VMs ${count((g) => g.kind === "qemu")}`], ["ct", `CTs ${count((g) => g.kind === "lxc")}`]], filters.show, (v) => { filters.show = v; render(); }),
     h("span", { class: "spacer" }),
     seg([["cards", "Cards", "grid"], ["table", "Table", "list"]], ui.guestView, (v) => { ui.guestView = v; saveUi(); render(); }));
-  if (!rows.length) return [toolbar, h("div", { class: "empty" }, "No guests match.")];
+  if (!rows.length) {
+    const open = detail !== null && snap.guests.find((g) => String(g.vmid) === String(detail));
+    return [toolbar, h("div", { class: "empty" }, "No guests match."), open ? guestDetail(open) : null];
+  }
   // Running guests first; stopped (and paused) ones below, in their own section.
   const view = (list) => (ui.guestView === "table" ? guestTable(list) : h("div", { class: "grid" }, list.map(guestCard)));
   const on = rows.filter((g) => g.status === "running");
@@ -616,6 +709,8 @@ function guests(snap) {
   const out = [toolbar];
   if (on.length) out.push(h("div", { class: "section-title" }, h("span", { class: "dot ok" }), ` Running · ${on.length}`), view(on));
   if (off.length) out.push(h("div", { class: "section-title" }, h("span", { class: "dot" }), ` Stopped · ${off.length}`), view(off));
+  const open = detail !== null && snap.guests.find((g) => String(g.vmid) === String(detail));
+  if (open) out.push(guestDetail(open));
   return out;
 }
 
@@ -963,7 +1058,8 @@ const PAGES = [
   ["settings", "Settings", "settings", settingsPage],
 ];
 function pageFromHash() {
-  const p = location.hash.slice(1);
+  const [p, sub] = location.hash.slice(1).split("/");
+  detail = p === "guests" && sub ? decodeURIComponent(sub) : null;
   return PAGES.some(([id]) => id === p) ? p : "overview";
 }
 
@@ -994,7 +1090,7 @@ function renderShell(probs) {
   chip.replaceChildren(icon(crit ? "crit" : probs.length ? "alert" : "check", "sm"), probs.length ? `${probs.length} problem${probs.length > 1 ? "s" : ""}` : "Healthy");
   const stale = num(S.updated) && S.now - S.updated > Math.max(3 * S.poll, 120);
   document.getElementById("live").className = `live ${!S.api_ok ? "down" : stale ? "stale" : ""}`;
-  document.getElementById("updated").textContent = num(S.updated) ? `Updated ${ago(S.updated)} · every ${S.poll}s` : "Waiting for the first read";
+  document.getElementById("updated").textContent = num(S.updated) ? `Updated ${ago(S.updated)} · ${S.live_poll ? `live every ${S.live_poll}s` : `every ${S.poll}s`}` : "Waiting for the first read";
   document.getElementById("version").textContent = `v${S.version} · read-only`;
   const banners = [];
   if (!S.api_ok && !S.not_configured) banners.push(h("div", { class: "banner" }, icon("crit"), "The Proxmox API is not answering. The values below are from the last good read."));
@@ -1040,9 +1136,11 @@ function render(force = false) {
   }
   const focus = document.activeElement && document.activeElement.type === "search" ? document.activeElement.selectionStart : null;
   const scrolls = [...content.querySelectorAll(".tablewrap")].map((el) => el.scrollLeft);
+  const drawerScroll = content.querySelector(".drawer-body")?.scrollTop;
   if (!snap && page !== "events") content.replaceChildren(h("div", { class: "empty big" }, "Waiting for the first read of the server…"));
   else content.replaceChildren(...build(snap, probs));
   content.querySelectorAll(".tablewrap").forEach((el, i) => { if (scrolls[i]) el.scrollLeft = scrolls[i]; });
+  if (drawerScroll) { const d = content.querySelector(".drawer-body"); if (d) d.scrollTop = drawerScroll; }
   if (focus !== null) { const el = content.querySelector("input[type=search]"); if (el) { el.focus(); el.setSelectionRange(focus, focus); } }
 }
 
@@ -1079,7 +1177,8 @@ async function refresh() {
     document.getElementById("live").className = "live down";
     document.getElementById("updated").textContent = `Dashboard offline (${err.message}) – retrying`;
   }
-  setTimeout(refresh, REFRESH_MS);
+  // With live host values on, the page asks as often as the server reads them (at least every 1 s).
+  setTimeout(refresh, S && S.live_poll ? Math.max(1000, S.live_poll * 1000) : REFRESH_MS);
 }
 
 async function start() {
@@ -1091,4 +1190,5 @@ page = pageFromHash();
 document.getElementById("logo").append(icon("server"));
 applyTheme();
 window.addEventListener("hashchange", () => { page = pageFromHash(); render(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && detail) closeDetail(); });
 start();

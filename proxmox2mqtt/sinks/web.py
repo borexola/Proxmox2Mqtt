@@ -125,6 +125,13 @@ class WebSink:
         self.updated = time.time()
         self._dirty = True
 
+    def live(self, snapshot: Snapshot) -> None:
+        """A quick read between full ones: newer host values for the page (MQTT does not get these)."""
+        if self.api_ok:
+            self.snapshot = snapshot
+            self.updated = time.time()
+            self._dirty = True
+
     def notify(self, events: list[Event]) -> None:
         for ev in events:
             self.events.appendleft(ev.to_dict())
@@ -183,6 +190,7 @@ class WebSink:
             "updated": self.updated,
             "api_ok": self.api_ok,
             "poll": cfg.poll,
+            "live_poll": cfg.live_poll if 0 < cfg.live_poll < cfg.poll else None,
             "limits": {
                 "storage_warn_percent": cfg.storage_warn_percent,
                 "disk_temp_warn": cfg.disk_temp_warn,

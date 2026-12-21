@@ -61,6 +61,7 @@ GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ]),
     ("Reading", [
         ("poll", "Status every (s)", "At least 5; Proxmox refreshes most values about every 10 s"),
+        ("live_poll", "Live host values every (s)", "Web page only: host CPU, memory, load and sensors between status reads. 0 = off; MQTT keeps the status rate"),
         ("slow_poll", "Guest details every (s)", "Configs, snapshots, guest agent"),
         ("backup_poll", "Backups every (s)", ""),
         ("disk_poll", "Disks, updates, certificates every (s)", "SMART reads can wake sleeping disks"),

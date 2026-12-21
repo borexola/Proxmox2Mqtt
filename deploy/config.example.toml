@@ -3,6 +3,7 @@
 # proxmox2mqtt user: it holds the token secret and the MQTT password.
 
 poll = 10                     # seconds between status reads (Proxmox refreshes its status about every 10 s)
+live_poll = 2                 # web page only: host CPU, memory, load and sensors this often between full reads (0 = off)
 slow_poll = 300               # seconds between guest config, snapshot and guest agent (VM file system) reads
 backup_poll = 900             # seconds between backup list reads
 disk_poll = 600               # seconds between disk reads (list, SMART, temperatures), updates and certificates.

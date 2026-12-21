@@ -184,6 +184,13 @@ nav button .label { flex: 1; }
 .c3 { stroke: var(--c3); fill: var(--c3); background: var(--c3); }
 .plot .ylab { position: absolute; left: -42px; width: 36px; white-space: nowrap; text-align: right; font-size: 10.5px; color: var(--dim2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
 .plot .xlab { position: absolute; bottom: -20px; font-size: 10.5px; color: var(--dim2); transform: translateX(-50%); white-space: nowrap; }
+.sparkwrap { position: relative; }
+.sparkwrap .vline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dim2); pointer-events: none; }
+.sparkwrap .tip, .plot .tip { position: absolute; top: 4px; padding: 8px 10px; border-radius: 9px; background: var(--panel3); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 3; }
+.sparkwrap .tip { top: auto; bottom: 100%; }
+.sparkwrap .tip .t { color: var(--dim); margin-bottom: 3px; }
+.sparkwrap .tip div { display: flex; align-items: center; gap: 6px; }
+.sparkwrap .tip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .plot .hover { position: absolute; inset: 0; cursor: crosshair; }
 .plot .vline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dim2); pointer-events: none; }
 .plot .tip { position: absolute; top: 4px; padding: 8px 10px; border-radius: 9px; background: var(--panel3); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 3; }
@@ -332,3 +339,17 @@ td .bar { min-width: 90px; }
   .dstats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Guest cards open their details */
+.gcard.clickable { cursor: pointer; transition: border-color .15s, transform .15s; }
+.gcard.clickable:hover { border-color: var(--line2); }
+.gcard.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drawer-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 50; display: flex; justify-content: flex-end; }
+.drawer { width: min(560px, 100%); height: 100%; background: var(--panel); border-left: 1px solid var(--line2); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.drawer-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.drawer-head .id { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.drawer-head .spacer { flex: 1; }
+.drawer-body { overflow-y: auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 16px; }
+.drawer .charts.one { display: flex; flex-direction: column; gap: 22px; padding-bottom: 18px; }
+.drawer .charts.one .card-head { margin-bottom: -14px; }
+.dsec h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
